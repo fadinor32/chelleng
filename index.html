@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Челендж Месяц</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      margin: 0;
+      background: #000;
+      color: #fff;
+    }
+    header {
+      padding: 15px;
+      text-align: center;
+      background: #111;
+      box-shadow: 0 2px 5px rgba(0,0,0,0.5);
+      font-size: 18px;
+      font-weight: 600;
+      color: #fff;
+    }
+    .calendar {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 5px;
+      padding: 15px;
+    }
+    .day {
+      padding: 15px;
+      border-radius: 12px;
+      text-align: center;
+      cursor: pointer;
+      background: #222;
+      transition: 0.2s;
+    }
+    .day.future { background: #333; color: #777; cursor: default; }
+    .day.today { background: #0a84ff; color: white; font-weight: 600; }
+    .day.completed { background: #30d158; color: white; }
+    .hidden { display: none; }
+    .content {
+      padding: 20px;
+    }
+    .checklist label {
+      display: block;
+      background: #1c1c1e;
+      margin-bottom: 10px;
+      padding: 10px;
+      border-radius: 10px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+    }
+    .checklist input[type=number], .checklist input[type=text] {
+      width: calc(50px + 5px);
+      padding: 5px;
+      border-radius: 6px;
+      border: none;
+      background: #2c2c2e;
+      color: #fff;
+      text-align: center;
+      margin-right: 10px;
+    }
+    .checklist input[type=text] {
+      width: calc(100% - 60px);
+      text-align: left;
+    }
+    .buttons {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 20px;
+    }
+    button {
+      flex: 1;
+      margin: 5px;
+      padding: 12px;
+      border: none;
+      border-radius: 10px;
+      font-size: 16px;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .save-btn { background: #0a84ff; color: #fff; }
+    .back-btn { background: #2c2c2e; color: #fff; }
+    .export-btn { margin: 15px; width: calc(100% - 30px); background: #30d158; color: #fff; }
+    .rating {
+      margin-top: 15px;
+      background: #1c1c1e;
+      padding: 15px;
+      border-radius: 10px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.5);
+    }
+  </style>
+</head>
+<body>
+  <header id="header">Челендж Месяц</header>
+
+  <div id="calendarView">
+    <div class="calendar" id="calendar"></div>
+    <button class="export-btn" onclick="exportData()">Экспортировать результаты</button>
+  </div>
+
+  <div id="dayView" class="hidden">
+    <div class="content">
+      <div id="dayChecklist" class="checklist"></div>
+      <div class="rating">
+        <label>Средняя оценка: <span id="avgRating">-</span></label>
+      </div>
+      <div class="buttons">
+        <button class="back-btn" onclick="showCalendar()">⬅ Назад</button>
+        <button class="save-btn" onclick="saveDay()">💾 Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+const challenges = [
+  "Без сладкого и фастфуда",
+  "Не листать соцсети",
+  "Игры только для отдыха/общения",
+  "Пресс утром",
+  "Чтение ≥ 1 страницы"
+];
+
+const today = new Date();
+const year = today.getFullYear();
+const month = today.getMonth();
+const daysInMonth = new Date(year, month+1, 0).getDate();
+const todayDate = today.getDate();
+
+let currentDay = null;
+let data = {};
+
+try {
+  const raw = localStorage.getItem("challengeData");
+  if (raw) {
+    const parsed = JSON.parse(raw);
+    for (const key in parsed) {
+      try {
+        const dayData = parsed[key];
+        if (!dayData.scores || !dayData.comments) throw new Error("Invalid data");
+        data[key] = dayData;
+      } catch(e) {
+        delete parsed[key];
+      }
+    }
+  }
+} catch(e) { data = {}; }
+
+function renderCalendar() {
+  const cal = document.getElementById("calendar");
+  cal.innerHTML = "";
+  for (let d = 1; d <= daysInMonth; d++) {
+    const div = document.createElement("div");
+    div.className = "day";
+    div.innerText = d;
+
+    if (d > todayDate) {
+      div.classList.add("future");
+    } else if (d === todayDate) {
+      div.classList.add("today");
+      div.onclick = () => openDay(d);
+    } else {
+      if (data[d]) div.classList.add("completed");
+      div.onclick = () => openDay(d);
+    }
+
+    cal.appendChild(div);
+  }
+}
+
+function openDay(day) {
+  currentDay = day;
+  document.getElementById("calendarView").classList.add("hidden");
+  document.getElementById("dayView").classList.remove("hidden");
+  document.getElementById("header").innerText = `День ${day} ${today.toLocaleString('ru-RU', {month: 'long'})}`;
+
+  const container = document.getElementById("dayChecklist");
+  container.innerHTML = "";
+
+  let saved = {scores: [], comments: [], avg: "-"};
+  try {
+    if (data[day]) saved = data[day];
+  } catch(e) {
+    delete data[day];
+  }
+
+  challenges.forEach((ch, i) => {
+    const scoreId = `score${i}`;
+    const commentId = `comment${i}`;
+    container.innerHTML += `<label>${ch}<br>
+      <input type='number' id='${scoreId}' min='0' max='5' value='${saved.scores[i] || ""}'>
+      <input type='text' id='${commentId}' placeholder='Комментарий' value='${saved.comments[i] || ""}'>
+    </label>`;
+  });
+  document.getElementById("avgRating").innerText = saved.avg || "-";
+}
+
+function showCalendar() {
+  document.getElementById("dayView").classList.add("hidden");
+  document.getElementById("calendarView").classList.remove("hidden");
+  document.getElementById("header").innerText = "Челендж Месяц";
+  setTimeout(renderCalendar, 50); // небольшая задержка для корректного рендера в WebView iOS
+}
+
+function saveDay() {
+  const scores = challenges.map((_, i) => parseInt(document.getElementById(`score${i}`).value) || 0);
+  const comments = challenges.map((_, i) => document.getElementById(`comment${i}`).value || "");
+  const validScores = scores.filter(s => s > 0);
+  const avg = validScores.length ? (validScores.reduce((a,b)=>a+b,0)/validScores.length).toFixed(1) : "-";
+  data[currentDay] = {scores, comments, avg};
+  localStorage.setItem("challengeData", JSON.stringify(data));
+  showCalendar();
+}
+
+function exportData() {
+  const blob = new Blob([JSON.stringify(data, null, 2)], {type: "application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `challenge_${today.toLocaleString('ru-RU', {month: 'long'})}.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+// Запуск сразу после загрузки DOM и небольшой задержкой для iOS Telegram
+setTimeout(renderCalendar, 50);
+</script>
+</body>
+</html>
